@@ -211,6 +211,28 @@ TEST_CASE("BON8")
                 }
             }
 
+            SECTION("the first and last value of each encoding in an array")
+            {
+                // numbers in arrays are written by another function than single values
+                for (const std::int64_t i :
+                        {
+                            std::int64_t{0}, std::int64_t{39}, std::int64_t{40}, std::int64_t{3879}, std::int64_t{3880},
+                            std::int64_t{528167}, std::int64_t{528168}, std::int64_t{67637031}, std::int64_t{67637032},
+                            std::int64_t{2147483647}, std::int64_t{2147483648}, (std::numeric_limits<std::int64_t>::max)(),
+                            std::int64_t{-1}, std::int64_t{-10}, std::int64_t{-11}, std::int64_t{-1930}, std::int64_t{-1931},
+                            std::int64_t{-264074}, std::int64_t{-264075}, std::int64_t{-33818506}, std::int64_t{-33818507},
+                            std::int64_t{-2147483647} - 1, std::int64_t{-2147483649}, (std::numeric_limits<std::int64_t>::min)()
+                        })
+                {
+                    CAPTURE(i)
+                    const json j = {i, i};
+                    const bytes single = json::to_bon8(json(i));
+                    const bytes packed = json::to_bon8(j);
+                    CHECK(packed == concat(concat({0x82}, single), single));
+                    CHECK(json::from_bon8(packed) == j);
+                }
+            }
+
             SECTION("signed values are read back as unsigned when not negative")
             {
                 const json j = json::from_bon8(json::to_bon8(json(static_cast<std::int64_t>(1000))));

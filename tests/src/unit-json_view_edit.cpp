@@ -556,7 +556,7 @@ TEST_CASE("json_view edits: errors")
     // invalid UTF-8 is rejected when it enters the document, with the error
     // basic_json::dump() reports for the same string
     for (const std::string bad :
-            {"\xC3\x28", "a\xE2\x28\xA1", "\xF0\x28\x8C\xBC", "\xE2\x82", "x\xF0\x9F\x98", "\xFF", "\xED\xA0\x80", "\xC0\xAF"
+            {"\xC3\x28", "a\xE2\x28\xA1", "\xF0\x28\x8C\xBC", "\xE2\x82", "x\xF0\x9F\x98", "\xFF", "\xED\xA0\x80", "\xC0\xAF", "\x80", "x\xBF"
             })
     {
         CAPTURE(bad)

@@ -136,7 +136,103 @@ double make_double(uint64_t f, int e)
     const uint64_t bits = (f & kSignificandMask) | (biased_exponent << kPhysicalSignificandSize);
     return bit_cast<double>(bits);
 }
+
+/// a non-negative integer of any size
+class big_integer
+{
+  public:
+    explicit big_integer(std::uint64_t value)
+        : m_limbs{static_cast<std::uint32_t>(value & 0xFFFFFFFFu), static_cast<std::uint32_t>(value >> 32u)}
+    {
+        trim();
+    }
+
+    /// *this = *this * factor + summand
+    void multiply_add(std::uint32_t factor, std::uint32_t summand)
+    {
+        std::uint64_t carry = summand;
+        for (auto& limb : m_limbs)
+        {
+            carry += static_cast<std::uint64_t>(limb) * factor;
+            limb = static_cast<std::uint32_t>(carry & 0xFFFFFFFFu);
+            carry >>= 32u;
+        }
+        m_limbs.push_back(static_cast<std::uint32_t>(carry));
+        trim();
+    }
+
+    /// *this = *this * base^exponent
+    void multiply_power(std::uint32_t base, int exponent)
+    {
+        for (int i = 0; i < exponent; ++i)
+        {
+            multiply_add(base, 0);
+        }
+    }
+
+    bool operator<(const big_integer& other) const
+    {
+        if (m_limbs.size() != other.m_limbs.size())
+        {
+            return m_limbs.size() < other.m_limbs.size();
+        }
+        return std::lexicographical_compare(m_limbs.rbegin(), m_limbs.rend(), other.m_limbs.rbegin(), other.m_limbs.rend());
+    }
+
+  private:
+    void trim()
+    {
+        while (!m_limbs.empty() && m_limbs.back() == 0)
+        {
+            m_limbs.pop_back();
+        }
+    }
+
+    std::vector<std::uint32_t> m_limbs; ///< the least significant one first
+};
 } // namespace
+
+TEST_CASE("cached powers of ten")
+{
+    // c = f * 2^e must be 10^k, rounded to the nearest 64-bit f. A wrong last
+    // digit in the table would hardly ever change the result of a conversion.
+    // Checked with integers: (2f - 1) * a <= 2b <= (2f + 1) * a, where b / a is
+    // 10^k / 2^e, and a and b are products of powers of 5 and 2.
+    std::map<int, nlohmann::detail::dtoa_impl::cached_power> powers;
+    for (int e = -1137; e <= 960; ++e)
+    {
+        const auto power = nlohmann::detail::dtoa_impl::get_cached_power_for_binary_exponent(e);
+        powers[power.k] = power;
+    }
+    CHECK(powers.size() == 79);
+
+    for (const auto& entry : powers)
+    {
+        const auto& power = entry.second;
+        CAPTURE(power.k)
+        CHECK((power.f >> 63u) == 1); // normalized
+
+        big_integer b(2); // 2b
+        b.multiply_power(5, power.k > 0 ? power.k : 0);
+        b.multiply_power(2, power.k > power.e ? power.k - power.e : 0);
+
+        // 2f - 1 = 2(f - 1) + 1
+        big_integer lower(power.f - 1);
+        lower.multiply_add(2, 1);
+        big_integer upper(power.f);
+        upper.multiply_add(2, 1);
+        for (big_integer* bound :
+                {
+                    &lower, &upper
+                })
+        {
+            bound->multiply_power(5, power.k < 0 ? -power.k : 0);
+            bound->multiply_power(2, power.k < power.e ? power.e - power.k : 0);
+        }
+        CHECK(!(b < lower));
+        CHECK(!(upper < b));
+    }
+}
 
 TEST_CASE("find_largest_pow10")
 {

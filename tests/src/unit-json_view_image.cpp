@@ -1065,6 +1065,13 @@ TEST_CASE("json_view images: check")
         {
             n.len = 2; // shorter than the recorded digits
         }), true);
+        // 19 digits, the most that are read as the layout records them
+        const std::vector<std::uint8_t> digits = json_document::parse("[123456789012345678.5]").save();
+        REQUIRE(node_at(digits, 1).len == 20);
+        rejected(corrupted(digits, 1, [](node & n)
+        {
+            n.len = 19;
+        }), true);
         rejected(corrupted(image, 14, [&](node & n)
         {
             n.off = static_cast<std::uint32_t>(text_size + 1);
